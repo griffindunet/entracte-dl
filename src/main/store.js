@@ -8,7 +8,7 @@ const DEFAULTS = {
   radarr: { url: '', apiKey: '', user: '', password: '', profileId: null, rootFolder: '' },
   sonarr: { url: '', apiKey: '', user: '', password: '', profileId: null, rootFolder: '' },
   tmdb: { apiKey: '' },
-  general: { tray: true, autostart: false, notifications: true },
+  general: { tray: true, autostart: false, notifications: true, tutorialDone: false },
   update: { type: 'github', url: '', repo: 'griffindunet/entracte-dl', auto: true },
   pin: null
 };

@@ -18,12 +18,22 @@ const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'dlapp-ui-'
     const shot = (n) => w.screenshot({ path: path.join(out, `${n}.png`) });
     const nav = (n) => w.locator('#nav button', { hasText: n }).click();
 
+    // Première ouverture : le tutoriel connecte les deux serveurs.
+    const dlg = w.locator('dialog'), next = () => dlg.getByText('Suivant', { exact: true }).click();
+    await dlg.getByText('Bienvenue dans Entracte').waitFor(); await shot('t1'); await next();
     for (const [name, s] of [['Radarr (films)', radarr], ['Sonarr (séries)', sonarr]]) {
-      const f = w.locator('form.section', { hasText: name });
+      const f = dlg.locator('form.section', { hasText: name });
       await f.locator('input').nth(0).fill(s.url); await f.locator('input').nth(1).fill(KEY);
       await f.getByText('Tester et enregistrer').click();
-      await w.locator('.section', { hasText: name }).getByText('Qualité par défaut').waitFor();
+      await f.getByText('Qualité par défaut').waitFor(); await shot(`t-${name.slice(0, 6)}`); await next();
     }
+    await dlg.getByText('Ajouter TMDB').waitFor(); await shot('t4'); await dlg.getByText('Plus tard').click();
+    await dlg.getByText('Lancer ou programmer').waitFor(); await shot('t5'); await next();
+    await dlg.getByText('Suivre et régler').waitFor(); await shot('t6'); await dlg.getByText('Commencer').click();
+    await w.locator('h1', { hasText: 'Découvrir' }).waitFor();
+    await w.reload(); await w.locator('h1', { hasText: 'Découvrir' }).waitFor();
+    assert.equal(await dlg.evaluate((d) => d.open), false);
+    await nav('Administration'); await w.locator('#view').getByText('Qualité par défaut').nth(1).waitFor();
     await shot('1-admin');
 
     await w.fill('#q', 'marées'); await w.press('#q', 'Enter');
@@ -63,6 +73,7 @@ const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'dlapp-ui-'
     await w.getByText('Verrouiller', { exact: true }).click();
     const locked = await w.evaluate(() => window.api.call('admin:config'));
     assert.equal(locked.code, 'LOCKED');
+    await w.evaluate(() => openTutorial()); await dlg.getByText('Étape 1 sur 3').waitFor(); await dlg.locator('.close').click();
     await nav('Administration'); await w.fill('input[type=password]', '1234'); await w.getByText('Déverrouiller').click();
     await w.getByText('Radarr (films)').waitFor();
     assert.deepEqual(problems, []);

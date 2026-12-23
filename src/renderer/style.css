@@ -104,3 +104,10 @@ td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
 #toasts { margin: 0; inset: auto 20px 20px auto; border: 0; padding: 0; background: none; color: inherit; overflow: visible; }
 #toasts:not(:popover-open) { display: none; }
 [hidden] { display: none !important; }
+dialog.tutorial { width: min(680px, 92vw); }
+dialog.tutorial .body { padding-top: 24px; }
+dialog.tutorial .body > h1 { margin-top: -12px; }
+.guide { margin: 0; display: grid; }
+.guide > div { display: grid; grid-template-columns: 170px 1fr; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+.guide dt { font-weight: 600; }
+.guide dd { margin: 0; color: var(--muted); }

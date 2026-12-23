@@ -124,7 +124,7 @@ function registerIpc() {
     return {
       version: app.getVersion(), packaged: app.isPackaged,
       radarr: service.configured('movie'), sonarr: service.configured('series'), tmdb: !!c.tmdb.apiKey,
-      pin: !!c.pin, unlocked: !c.pin || unlocked, update: updater.state
+      pin: !!c.pin, unlocked: !c.pin || unlocked, tutorialDone: c.general.tutorialDone, update: updater.state
     };
   };
   const handle = (name, fn, admin = false) => ipcMain.handle(name, async (event, arg) => {
@@ -139,6 +139,8 @@ function registerIpc() {
   });
 
   handle('state', state);
+  // Hors administration : le tutoriel doit pouvoir se fermer même si un code est défini.
+  handle('tutorial:done', () => { store.update('general', { tutorialDone: true }); });
   handle('discover', () => service.discover());
   handle('search', (t) => service.search(t));
   handle('library', () => service.library());

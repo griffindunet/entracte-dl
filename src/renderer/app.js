@@ -202,11 +202,12 @@ async function viewSchedule(show) {
 /* ---------- Fenêtres ---------- */
 function openModal(...nodes) {
   const m = $('modal');
+  m.classList.remove('tutorial');
   m.replaceChildren(el('button', { class: 'close', onclick: () => m.close() }, 'Fermer'), ...nodes);
   if (!m.open) m.showModal();
   m.scrollTop = 0;
 }
-$('modal').addEventListener('click', (e) => { if (e.target === $('modal')) $('modal').close(); });
+$('modal').addEventListener('click', (e) => { if (e.target === $('modal') && !$('modal').classList.contains('tutorial')) $('modal').close(); });
 let modalToken = 0;
 $('modal').addEventListener('close', () => { modalToken++; });
 
@@ -330,7 +331,8 @@ async function adminServers() {
     serverForm('sonarr', 'series', 'Sonarr (séries)', 'https://sonarr.mondomaine.fr ou http://ip:8989', conf.sonarr), tmdbForm(conf.tmdb)];
 }
 function secret(has) { return el('input', { type: 'password', autocomplete: 'off', placeholder: has ? 'Enregistré, laisser vide pour conserver' : '' }); }
-function serverForm(section, kind, title, hint, c) {
+const reloadServers = async () => { app = await call('state'); go('admin', 'servers'); };
+function serverForm(section, kind, title, hint, c, saved = reloadServers) {
   const url = el('input', { value: c.url, placeholder: hint, spellcheck: false }), key = secret(c.has_apiKey);
   const user = el('input', { value: c.user, autocomplete: 'off' }), password = secret(c.has_password);
   const patch = () => ({ url: url.value, apiKey: key.value, user: user.value, password: user.value ? password.value : null });
@@ -357,16 +359,15 @@ function serverForm(section, kind, title, hint, c) {
       await call('admin:save', { section, patch: patch() });
       return { message: `${r.message} Réglages enregistrés.` };
     });
-    if (ok) { app = await call('state'); go('admin', 'servers'); }
+    if (ok) saved();
   } }, el('h2', {}, title),
   el('div', { class: 'form' }, field('Adresse', url, 'wide'), field('Clé API (Settings > General)', key, 'wide'),
     field('Identifiant du proxy, si besoin', user), field('Mot de passe du proxy', password)),
   warn, el('div', { class: 'row' }, el('button', { class: 'primary' }, 'Tester et enregistrer'),
-    c.url ? el('button', { type: 'button', class: 'danger', onclick: async (e) => { if (await act(e.target, () => call('admin:save', { section, patch: { url: '', apiKey: null, user: '', password: null } }))) go('admin', 'servers'); } }, 'Déconnecter') : null), defaults);
+    c.url ? el('button', { type: 'button', class: 'danger', onclick: async (e) => { if (await act(e.target, () => call('admin:save', { section, patch: { url: '', apiKey: null, user: '', password: null } }))) saved(); } }, 'Déconnecter') : null), defaults);
 }
-function tmdbForm(c) {
+function tmdbForm(c, reload = reloadServers) {
   const key = secret(c.has_apiKey);
-  const reload = async () => { app = await call('state'); go('admin', 'servers'); };
   return el('form', { class: 'section', onsubmit: async (e) => {
     e.preventDefault();
     if (await act(e.submitter, async () => { const r = await call('admin:test', { section: 'tmdb', patch: { apiKey: key.value } }); await call('admin:save', { section: 'tmdb', patch: { apiKey: key.value } }); return r; })) reload();
@@ -434,16 +435,64 @@ async function adminGeneral(conf) {
     el('form', { class: 'section', onsubmit: (e) => { e.preventDefault(); if (!pin.value) return toast('Entrez un code.', true); setPin(e.submitter, pin.value); } },
       el('h2', {}, 'Code d\'administration'), el('p', { class: 'muted' }, app.pin ? 'Un code protège les réglages et la suppression de titres.' : 'Sans code, toute personne utilisant ce PC peut modifier les réglages et supprimer des titres.'),
       field(app.pin ? 'Nouveau code' : 'Code', pin), el('div', { class: 'row' }, el('button', { class: 'primary' }, 'Enregistrer le code'), app.pin ? el('button', { type: 'button', class: 'danger', onclick: (e) => setPin(e.target, null) }, 'Retirer le code') : null)),
+    el('div', { class: 'section' }, el('h2', {}, 'Tutoriel'), el('p', { class: 'muted' }, 'La présentation de l\'app et la connexion des serveurs, étape par étape.'), el('div', {}, el('button', { onclick: () => openTutorial() }, 'Revoir le tutoriel'))),
     el('div', { class: 'section' }, el('h2', {}, 'Données de l\'app'), el('p', { class: 'muted' }, 'Réglages et programmations. Les clés API y sont chiffrées pour votre compte Windows.'), el('div', {}, el('button', { onclick: (e) => act(e.target, () => call('admin:folder')) }, 'Ouvrir le dossier')))
   ];
 }
 
+/* ---------- Tutoriel ---------- */
+const lines = (...items) => el('dl', { class: 'guide' }, items.map(([t, d]) => el('div', {}, el('dt', {}, t), el('dd', {}, d))));
+const keyHelp = (name) => el('p', { class: 'muted' }, `Ouvrez ${name} dans votre navigateur, puis Settings > General : la clé API est dans la partie Security. L'adresse est celle que vous utilisez pour ouvrir ${name}.`);
+const TUTORIAL = [
+  { title: 'Bienvenue dans Entracte', body: () => [
+    el('p', {}, 'Entracte pilote Radarr et Sonarr, installés sur votre serveur, sans passer par leur site.'),
+    lines(['Radarr', 'cherche et télécharge les films.'], ['Sonarr', 'cherche et télécharge les séries.'], ['Entracte', 'leur envoie vos demandes, tout de suite ou à l\'heure de votre choix. Les fichiers arrivent sur votre serveur.'])] },
+  { title: 'Connecter Radarr', setup: true, body: (c, again) => [keyHelp('Radarr'), serverForm('radarr', 'movie', 'Radarr (films)', 'https://radarr.mondomaine.fr ou http://ip:7878', c.radarr, again)], ready: () => app.radarr },
+  { title: 'Connecter Sonarr', setup: true, body: (c, again) => [keyHelp('Sonarr'), serverForm('sonarr', 'series', 'Sonarr (séries)', 'https://sonarr.mondomaine.fr ou http://ip:8989', c.sonarr, again)], ready: () => app.sonarr },
+  { title: 'Ajouter TMDB', setup: true, body: (c, again) => [el('p', { class: 'muted' }, 'Sur themoviedb.org, créez un compte gratuit, puis demandez une clé dans Paramètres > API.'), tmdbForm(c.tmdb, again)], ready: () => app.tmdb },
+  { title: 'Lancer ou programmer', body: () => [lines(
+    ['Chercher', 'Tapez un titre dans la barre du haut (Ctrl + K), puis ouvrez une affiche.'],
+    ['Télécharger maintenant', 'Radarr ou Sonarr prend la meilleure version selon la qualité choisie.'],
+    ['Choisir la version', 'Vous comparez les fichiers trouvés et prenez celui que vous voulez.'],
+    ['Programmer', 'Vous fixez une date et une heure. Entracte doit rester ouverte, même réduite près de l\'horloge.'])] },
+  { title: 'Suivre et régler', body: () => [lines(
+    ['Téléchargements', 'La progression en direct et l\'activité récente.'],
+    ['Bibliothèque', 'Tout ce que contient votre serveur, et ce qui manque encore.'],
+    ['Programmation', 'Les lancements prévus, à avancer ou à retirer.'],
+    ['Administration', 'Les serveurs, les mises à jour et le code de protection. Ce tutoriel s\'y retrouve dans Général.'])] }
+];
+async function openTutorial(index = 0) {
+  const mine = ++modalToken;
+  app = await call('state');
+  // Administration verrouillée : les étapes de connexion ne sont pas accessibles.
+  const steps = TUTORIAL.filter((s) => app.unlocked || !s.setup);
+  const step = steps[index], last = index === steps.length - 1;
+  const conf = step.setup ? await call('admin:config') : null;
+  if (mine !== modalToken) return;
+  const next = el('button', { class: !step.setup || step.ready() ? 'primary' : '', onclick: () => (last ? $('modal').close() : openTutorial(index + 1)) },
+    last ? 'Commencer' : step.setup && !step.ready() ? 'Plus tard' : 'Suivant');
+  openModal(el('div', { class: 'body' }, el('p', { class: 'small muted' }, `Étape ${index + 1} sur ${steps.length}`), el('h1', {}, step.title),
+    step.body(conf, () => openTutorial(index)),
+    el('div', { class: 'row between' }, index ? el('button', { onclick: () => openTutorial(index - 1) }, 'Retour') : el('span'), next)));
+  $('modal').classList.add('tutorial');
+  $('modal').querySelector('.close').textContent = 'Passer';
+  if (!step.setup) next.focus();
+}
+$('modal').addEventListener('close', async () => {
+  if (!$('modal').classList.contains('tutorial')) return;
+  $('modal').classList.remove('tutorial');
+  await call('tutorial:done').catch((e) => toast(e.message, true));
+  home();
+});
+
 /* ---------- Démarrage ---------- */
+const home = () => go(app.radarr || app.sonarr || app.tmdb ? 'discover' : 'admin');
 $('search').addEventListener('submit', (e) => { e.preventDefault(); const q = $('q').value.trim(); if (q) go('search', q); });
 document.addEventListener('keydown', (e) => { if (e.ctrlKey && e.key.toLowerCase() === 'k' && !$('modal').open) { e.preventDefault(); $('q').focus(); $('q').select(); } });
 window.api.on('jobs', (list) => { jobs = list; drawNav(); if (page === 'schedule') go('schedule'); });
 window.api.on('update', (u) => { app.update = u; drawNav(); if (updateBox?.isConnected) updateBox.replaceChildren(updateStatus()); });
 (async () => {
   [app, jobs] = await Promise.all([call('state'), call('jobs')]);
-  go(app.radarr || app.sonarr || app.tmdb ? 'discover' : 'admin');
+  home();
+  if (!app.tutorialDone) openTutorial();
 })();
