@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https:; base-uri 'none'; form-action 'none'">
+<title>Entracte</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="bar">
+  <span class="brand"><img src="../../build/icon.png" alt="">Entracte</span>
+  <form id="search" role="search"><input id="q" type="search" placeholder="Rechercher un film ou une série" aria-label="Rechercher un film ou une série" autocomplete="off" maxlength="200"></form>
+</header>
+<nav id="nav" aria-label="Navigation"></nav>
+<main id="view" tabindex="-1"></main>
+<dialog id="modal"></dialog>
+<div id="toasts" popover="manual" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>

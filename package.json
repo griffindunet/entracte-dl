@@ -1,0 +1,67 @@
+{
+  "name": "entracte-dl",
+  "productName": "Entracte",
+  "version": "1.0.1",
+  "description": "Pilotez Sonarr et Radarr depuis Windows",
+  "author": "Entracte",
+  "private": true,
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/unit.test.js",
+    "test:ui": "node test/ui.js && node test/migrate.js",
+    "icon": "node scripts/make-icon.js",
+    "dist": "electron-builder --win nsis --publish never"
+  },
+  "build": {
+    "appId": "app.entracte.desktop",
+    "files": [
+      "src/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Entracte-Setup-${version}.${ext}",
+      "installerLanguages": [
+        "fr_FR"
+      ],
+      "language": "1036"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "griffindunet",
+      "repo": "entracte-dl"
+    },
+    "electronLanguages": [
+      "fr",
+      "en-US"
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.1"
+  },
+  "overrides": {
+    "electron-updater": {
+      "semver": "^7.8.6"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/griffindunet/entracte-dl.git"
+  }
+}
