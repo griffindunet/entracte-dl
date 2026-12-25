@@ -1,0 +1,11 @@
+[
+  { "version": "1.1.0", "date": "2026-12-25", "notes": [
+    "Calendrier des sorties : cinéma, numérique et toutes les émissions connues de TMDB (séries, téléréalité, talk-shows, actualités, feuilletons, documentaires).",
+    "Quatre vues pour le calendrier : jour, semaine, mois et liste.",
+    "Les mises à jour se téléchargent toutes seules et s'installent d'un clic depuis le menu.",
+    "Fenêtre « Nouveautés » après chaque mise à jour, et historique des versions."
+  ] },
+  { "version": "1.0.2", "date": "2026-12-23", "notes": ["Tutoriel à la première ouverture, avec la connexion de Radarr et Sonarr étape par étape."] },
+  { "version": "1.0.1", "date": "2026-12-23", "notes": ["L'app s'appelle maintenant Entracte ; les réglages de Download App sont repris automatiquement.", "Mises à jour depuis GitHub, déjà réglées."] },
+  { "version": "1.0.0", "date": "2026-12-23", "notes": ["Première version : recherche, téléchargement, programmation, bibliothèque et administration."] }
+]

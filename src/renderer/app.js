@@ -59,11 +59,27 @@ const PAGES = {
 };
 function drawNav() {
   const waiting = jobs.filter((j) => j.status === 'pending').length;
-  $('nav').replaceChildren(...Object.entries(PAGES).map(([id, [label]]) => el('button', {
-    class: id === 'admin' ? 'last' : '', 'aria-current': page === id ? 'page' : null, onclick: () => go(id)
-  }, label,
-  id === 'schedule' && waiting ? el('span', { class: 'count', title: 'En attente' }, String(waiting)) : null,
-  id === 'admin' && ['available', 'ready'].includes(app.update?.status) ? el('span', { class: 'count', title: 'Mise à jour disponible' }, '1') : null)));
+  const button = ([id, [label]]) => el('button', { 'aria-current': page === id ? 'page' : null, onclick: () => go(id) }, label,
+    id === 'schedule' && waiting ? el('span', { class: 'count', title: 'En attente' }, String(waiting)) : null);
+  const entries = Object.entries(PAGES);
+  $('nav').replaceChildren(...entries.slice(0, -1).map(button), el('span', { class: 'last' }), updateCard() || '', button(entries.at(-1)),
+    el('button', { class: 'version', title: 'Voir les nouveautés', onclick: () => openNews() }, `Version ${app.version || ''}`));
+}
+/** Mise à jour visible depuis toutes les pages : un clic suffit pour l'installer. */
+function updateCard() {
+  const u = app.update;
+  const action = (label, name) => el('button', { class: 'primary', onclick: (e) => act(e.target, async () => { await call(name); }) }, label);
+  if (u?.status === 'ready') return el('div', { class: 'update' }, el('strong', {}, `Version ${u.version} prête`), action('Installer et redémarrer', 'update:install'));
+  if (u?.status === 'available') return el('div', { class: 'update' }, el('strong', {}, `Version ${u.version} disponible`), action('Télécharger', 'update:download'));
+  if (u?.status === 'downloading') return el('div', { class: 'update' }, el('span', { class: 'small' }, `Mise à jour : ${u.percent} %`), el('progress', { max: 100, value: u.percent, 'aria-label': 'Téléchargement de la mise à jour' }));
+  return null;
+}
+async function openNews(onlyLatest = false) {
+  const log = await call('news'), list = onlyLatest ? log.filter((v) => v.version === app.version) : log;
+  if (!list.length) return;
+  openModal(el('div', { class: 'body' }, el('div', {}), el('h2', {}, onlyLatest ? `Nouveautés de la version ${app.version}` : 'Nouveautés'), list.map((v) => el('section', { class: 'stack tight' },
+    onlyLatest ? null : el('h3', {}, `Version ${v.version}`, el('span', { class: 'muted small' }, ` · ${new Date(`${v.date}T12:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}`)),
+    el('ul', { class: 'news' }, v.notes.map((n) => el('li', {}, n)))))));
 }
 async function go(id, arg) {
   page = id; clearInterval(poll); drawNav();
@@ -98,7 +114,7 @@ function stateText(i) {
 const card = (i) => el('button', { class: `card ${i.kind}`, onclick: () => openDetails(i) },
   poster(i, true),
   el('span', { class: 'name', title: i.title }, i.title),
-  el('span', { class: 'small muted' }, el('span', { class: 'kind' }, kindName(i.kind)), (i.label ? [i.label] : [i.year, stateText(i)]).filter(Boolean).map((x) => ` · ${x}`)),
+  el('span', { class: 'small muted' }, el('span', { class: 'kind' }, i.category || kindName(i.kind)), (i.label ? [i.label] : [i.year, stateText(i)]).filter(Boolean).map((x) => ` · ${x}`)),
   i.premiere ? el('span', { class: 'small premiere' }, i.premiere) : null);
 
 /* ---------- Pages ---------- */
@@ -113,33 +129,76 @@ async function viewDiscover(show) {
 
 const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
-const monday = () => { const d = new Date(); return addDays(d, -((d.getDay() + 6) % 7)); };
-let calendarType = 'all';
-async function viewCalendar(show, alive, start = monday()) {
-  const move = (n) => el('button', { onclick: () => go('calendar', addDays(start, n)) }, n < 0 ? 'Semaine précédente' : 'Semaine suivante');
-  const short = (d) => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
-  const head = [el('div', { class: 'row between' },
-    el('div', {}, el('h1', {}, 'Calendrier des sorties'), el('p', { class: 'muted' }, `Du ${short(start)} au ${short(addDays(start, 6))} ${addDays(start, 6).getFullYear()}`)),
-    el('div', { class: 'row' }, move(-7), el('button', { onclick: () => go('calendar') }, 'Cette semaine'), move(7)))];
-  show(head, el('p', { class: 'muted' }, 'Récupération des sorties…'));
-  let items;
-  try { items = await call('calendar', dayKey(start)); }
-  catch (e) {
-    if (e.code !== 'NO_TMDB') throw e;
-    return show(head, empty('Ajoutez une clé TMDB', 'Les dates de sortie viennent de TMDB. La clé est gratuite et se règle une seule fois.', el('button', { class: 'primary', onclick: () => go('admin', 'servers') }, 'Ajouter la clé')));
-  }
-  const today = dayKey(new Date()), body = el('div', { class: 'stack' });
-  const draw = () => {
-    const list = items.filter((i) => calendarType === 'all' || (calendarType === 'premiere' ? i.premiere : i.type === calendarType));
-    body.replaceChildren(...[0, 1, 2, 3, 4, 5, 6].map((n) => {
-      const d = addDays(start, n), key = dayKey(d), day = list.filter((i) => i.date === key);
-      return el('section', { class: 'stack tight' }, el('h2', { class: key === today ? 'today' : '' }, d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }), key === today ? ' (aujourd\'hui)' : ''),
-        day.length ? el('div', { class: 'grid' }, day.map(card)) : el('p', { class: 'muted' }, 'Aucune sortie.'));
-    }));
+const CATS = [['all', 'Tout'], ['cinema', 'Cinéma'], ['digital', 'Numérique'], ['series', 'Séries'], ['premiere', 'Nouvelles saisons'], ['reality', 'Téléréalité'],
+  ['talk', 'Talk-shows'], ['news', 'Actualités'], ['soap', 'Feuilletons'], ['documentary', 'Documentaires']];
+const VIEWS = [['day', 'Jour'], ['week', 'Semaine'], ['month', 'Mois'], ['list', 'Liste']];
+const mondayOf = (d) => addDays(d, -((d.getDay() + 6) % 7));
+const saved = localStorage.getItem('calendarView');
+const cal = { view: VIEWS.some(([v]) => v === saved) ? saved : 'week', category: 'all', anchor: new Date() };
+
+function calendarRange() {
+  const a = cal.anchor;
+  if (cal.view === 'day') return [addDays(a, 0), 1];
+  if (cal.view !== 'month') return [mondayOf(a), 7];
+  const start = mondayOf(new Date(a.getFullYear(), a.getMonth(), 1)), end = new Date(a.getFullYear(), a.getMonth() + 1, 0);
+  return [start, Math.ceil((Math.round((end - start) / 86400000) + 1) / 7) * 7];
+}
+async function viewCalendar(show, alive) {
+  const [start, count] = calendarRange(), days = Array.from({ length: count }, (_, n) => addDays(start, n)), end = days.at(-1);
+  const text = (d, o) => d.toLocaleDateString('fr-FR', o), today = dayKey(new Date());
+  const step = (n) => {
+    const a = cal.anchor;
+    cal.anchor = cal.view === 'month' ? new Date(a.getFullYear(), a.getMonth() + n, 1) : addDays(a, cal.view === 'day' ? n : 7 * n);
+    go('calendar');
   };
+  const openDay = (d) => { cal.view = 'day'; cal.anchor = d; go('calendar'); };
+  const period = cal.view === 'day' ? text(start, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+    : cal.view === 'month' ? text(cal.anchor, { month: 'long', year: 'numeric' })
+      : `Du ${text(start, { day: 'numeric', month: 'long' })} au ${text(end, { day: 'numeric', month: 'long', year: 'numeric' })}`;
+  const head = el('div', { class: 'cal-head' },
+    el('div', { class: 'row between' }, el('div', {}, el('h1', {}, 'Calendrier des sorties'), el('p', { class: 'muted' }, period)),
+      el('div', { class: 'row' }, el('button', { onclick: () => step(-1) }, 'Précédent'), el('button', { onclick: () => { cal.anchor = new Date(); go('calendar'); } }, "Aujourd'hui"), el('button', { onclick: () => step(1) }, 'Suivant'))),
+    el('div', { class: 'row between' }, tabs(VIEWS, cal.view, (v) => { cal.view = v; localStorage.setItem('calendarView', v); go('calendar'); }),
+      el('select', { 'aria-label': 'Catégorie', onchange: (e) => { cal.category = e.target.value; go('calendar'); } }, CATS.map(([v, l]) => el('option', { value: v, selected: v === cal.category }, l)))));
+  const items = [], seen = new Set(), body = el('div'), foot = el('div', { class: 'row' });
+  let page = 0, more = false;
+  const load = async () => {
+    const r = await call('calendar', { from: dayKey(start), to: dayKey(end), category: cal.category, page: ++page });
+    for (const i of r.items) { const k = [i.date, i.kind, i.tmdbId, i.type].join(); if (!seen.has(k)) { seen.add(k); items.push(i); } }
+    items.sort((a, b) => b.popularity - a.popularity);
+    more = r.more;
+  };
+  const on = (d) => items.filter((i) => i.date === dayKey(d));
+  const none = () => el('p', { class: 'small muted' }, 'Aucune sortie');
+  const draw = () => {
+    if (cal.view === 'day') body.replaceChildren(on(start).length ? el('div', { class: 'grid' }, on(start).map(card)) : empty('Aucune sortie ce jour-là', 'Essayez une autre date ou une autre catégorie.'));
+    else if (cal.view === 'list') {
+      body.replaceChildren(el('div', { class: 'stack' }, days.map((d) => el('section', { class: 'stack tight' },
+        el('h2', { class: dayKey(d) === today ? 'today' : '' }, text(d, { weekday: 'long', day: 'numeric', month: 'long' }), dayKey(d) === today ? ' (aujourd\'hui)' : ''),
+        on(d).length ? el('div', { class: 'grid' }, on(d).map(card)) : none()))));
+    } else if (cal.view === 'week') {
+      body.replaceChildren(el('div', { class: 'week' }, days.map((d) => el('section', {},
+        el('button', { class: `daybtn${dayKey(d) === today ? ' today' : ''}`, onclick: () => openDay(d) }, text(d, { weekday: 'short', day: 'numeric' })), on(d).length ? on(d).map(card) : none()))));
+    } else {
+      body.replaceChildren(el('div', { class: 'month' }, days.slice(0, 7).map((d) => el('span', { class: 'small muted' }, text(d, { weekday: 'short' }))), days.map((d) => {
+        const list = on(d);
+        return el('section', { class: d.getMonth() === cal.anchor.getMonth() ? '' : 'other' },
+          el('button', { class: `daybtn${dayKey(d) === today ? ' today' : ''}`, 'aria-label': text(d, { day: 'numeric', month: 'long' }), onclick: () => openDay(d) }, String(d.getDate())),
+          list.slice(0, 4).map((i) => el('button', { class: `entry ${i.kind}`, title: `${i.title} · ${i.label}`, onclick: () => openDetails(i) }, i.title)),
+          list.length > 4 ? el('button', { class: 'entry muted', onclick: () => openDay(d) }, `+ ${list.length - 4} autres`) : null);
+      })));
+    }
+    foot.replaceChildren(el('span', { class: 'muted' }, plural(items.length, 'sortie affichée', 'sorties affichées')),
+      more ? el('button', { onclick: async (e) => { if (await act(e.target, async () => { e.target.textContent = 'Chargement…'; await load(); }) !== null) draw(); else { page--; e.target.textContent = 'Afficher plus de sorties'; } } }, 'Afficher plus de sorties') : el('span', { class: 'muted' }, 'Tout est affiché.'));
+  };
+  show(head, el('p', { class: 'muted' }, 'Récupération des sorties…'));
+  try { await load(); } catch (e) {
+    if (e.code !== 'NO_TMDB') return show(head, empty('Calendrier indisponible', e.message, el('button', { onclick: () => go('calendar') }, 'Réessayer')));
+    return show(empty('Ajoutez une clé TMDB', 'Les dates de sortie viennent de TMDB. La clé est gratuite et se règle une seule fois.', el('button', { class: 'primary', onclick: () => go('admin', 'servers') }, 'Ajouter la clé')));
+  }
   draw();
-  show(head, tabs([['all', 'Tout'], ['cinema', 'Cinéma'], ['digital', 'Numérique'], ['series', 'Séries'], ['premiere', 'Nouvelles saisons']], calendarType, (t) => { calendarType = t; draw(); }), body,
-    el('p', { class: 'small muted' }, 'Les sorties les plus populaires, d\'après TMDB. Cinéma : dates françaises. Séries : date de première diffusion, souvent dans le pays d\'origine.'));
+  show(head, body, foot, el('p', { class: 'small muted' }, 'D\'après TMDB, des plus populaires aux moins connues. Cinéma : dates françaises. Émissions : date de première diffusion, souvent dans le pays d\'origine.'));
+  if (alive() && cal.view === 'list') body.querySelector('h2.today')?.scrollIntoView({ block: 'start' });
 }
 
 async function viewSearch(show, alive, term) {
@@ -434,12 +493,12 @@ function updateStatus() {
   const u = app.update, box = el('div', { class: 'section' }, el('h2', {}, `Version installée : ${u.current}`));
   const text = { idle: 'Pas encore vérifié.', checking: 'Vérification…', none: 'Vous avez la dernière version.', available: `La version ${u.version} est disponible.`, downloading: `Téléchargement : ${u.percent} %`, ready: `La version ${u.version} est prête. L'app va redémarrer pour l'installer.`, error: u.error }[u.status];
   box.append(el('p', { class: u.status === 'error' ? 'bad select' : 'muted' }, text));
-  if (u.notes && u.status === 'available') box.append(el('p', { class: 'notice select' }, u.notes));
+  if (u.notes && u.status === 'available') box.append(el('p', { class: 'notice select notes' }, u.notes));
   if (u.status === 'downloading') box.append(el('progress', { max: 100, value: u.percent, 'aria-label': 'Téléchargement de la mise à jour' }));
   const btn = (label, name, primary) => el('button', { class: primary ? 'primary' : '', onclick: (e) => act(e.target, async () => { await call(name); }) }, label);
   if (u.status === 'available') box.append(el('div', {}, btn('Télécharger la mise à jour', 'update:download', true)));
   else if (u.status === 'ready') box.append(el('div', {}, btn('Installer et redémarrer', 'update:install', true)));
-  else if (!['checking', 'downloading'].includes(u.status)) box.append(el('div', {}, btn('Vérifier maintenant', 'update:check')));
+  else if (!['checking', 'downloading'].includes(u.status)) box.append(el('div', { class: 'row' }, btn('Vérifier maintenant', 'update:check'), el('button', { onclick: () => openNews() }, 'Voir les nouveautés')));
   return box;
 }
 let updateBox = null;
@@ -450,7 +509,7 @@ async function adminUpdate(conf) {
   const type = el('select', {}, [['none', 'Aucune'], ['generic', 'Mon serveur (dossier web en https)'], ['github', 'GitHub (dépôt public)']].map(([v, l]) => el('option', { value: v, selected: v === c.type }, l)));
   const url = field('Adresse du dossier contenant latest.yml', el('input', { value: c.url, placeholder: 'https://mondomaine.fr/entracte' }), 'wide');
   const repo = field('Dépôt', el('input', { value: c.repo, placeholder: 'proprietaire/depot' }), 'wide');
-  const auto = check('Vérifier automatiquement au démarrage et toutes les 6 heures', c.auto);
+  const auto = check('Vérifier et télécharger automatiquement, au démarrage et toutes les 6 heures', c.auto);
   const sync = () => { url.hidden = type.value !== 'generic'; repo.hidden = type.value !== 'github'; };
   type.addEventListener('change', sync); sync();
   return [updateBox, el('form', { class: 'section', onsubmit: (e) => {
@@ -488,7 +547,7 @@ const TUTORIAL = [
   { title: 'Connecter Sonarr', setup: true, body: (c, again) => [keyHelp('Sonarr'), serverForm('sonarr', 'series', 'Sonarr (séries)', 'https://sonarr.mondomaine.fr ou http://ip:8989', c.sonarr, again)], ready: () => app.sonarr },
   { title: 'Ajouter TMDB', setup: true, body: (c, again) => [el('p', { class: 'muted' }, 'Sur themoviedb.org, créez un compte gratuit, puis demandez une clé dans Paramètres > API.'), tmdbForm(c.tmdb, again)], ready: () => app.tmdb },
   { title: 'Lancer ou programmer', body: () => [lines(
-    ['Calendrier', 'Les sorties cinéma, numériques et séries de la semaine. Avec une clé TMDB.'],
+    ['Calendrier', 'Les sorties cinéma, numériques et télé, par jour, semaine ou mois. Avec une clé TMDB.'],
     ['Chercher', 'Tapez un titre dans la barre du haut (Ctrl + K), puis ouvrez une affiche.'],
     ['Télécharger maintenant', 'Radarr ou Sonarr prend la meilleure version selon la qualité choisie.'],
     ['Choisir la version', 'Vous comparez les fichiers trouvés et prenez celui que vous voulez.'],
@@ -533,4 +592,5 @@ window.api.on('update', (u) => { app.update = u; drawNav(); if (updateBox?.isCon
   [app, jobs] = await Promise.all([call('state'), call('jobs')]);
   home();
   if (!app.tutorialDone) openTutorial();
+  else if (app.news) { await openNews(true); await call('news:seen'); }
 })();

@@ -1,6 +1,6 @@
 'use strict';
 const { ArrClient } = require('./arr');
-const { Tmdb } = require('./tmdb');
+const { Tmdb, CATEGORIES } = require('./tmdb');
 const { AppError } = require('./http');
 
 const NAMES = { movie: 'Radarr', series: 'Sonarr' };
@@ -98,13 +98,15 @@ class Service {
     };
   }
 
-  /** Les 7 jours à partir de `from` (AAAA-MM-JJ). */
-  async calendar(from) {
-    const start = /^\d{4}-\d{2}-\d{2}$/.test(from) ? new Date(`${from}T00:00:00Z`) : null;
-    if (!start || Number.isNaN(start.getTime())) throw new AppError('Date invalide.');
+  /** Sorties d'une période de 42 jours au plus (une page de mois). */
+  async calendar({ from, to, category, page }) {
+    const time = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? Date.parse(`${d}T00:00:00Z`) : NaN);
+    const days = (time(to) - time(from)) / 86400000;
+    if (!(days >= 0 && days < 42)) throw new AppError('Période invalide.');
+    if (!CATEGORIES.includes(category)) throw new AppError('Catégorie inconnue.');
     const tmdb = this.tmdb();
     if (!tmdb) throw new AppError('Le calendrier a besoin d\'une clé TMDB.', 'NO_TMDB');
-    return tmdb.calendar(from, new Date(start.getTime() + 6 * 86400000).toISOString().slice(0, 10));
+    return tmdb.calendar({ from, to, category, page: Math.max(1, Math.trunc(Number(page)) || 1) });
   }
 
   async library() {

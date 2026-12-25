@@ -14,14 +14,14 @@ Les réglages sont dans `%APPDATA%\Entracte`. Code d'administration oublié : qu
 
 ## Publier une mise à jour
 
-Une fois les changements enregistrés dans Git :
+Décrivez d'abord la nouvelle version dans `src/changelog.json` : ce texte sert de patch note dans l'app et sur GitHub, et les tests échouent s'il manque. Une fois les changements enregistrés dans Git :
 
 ```
 npm version patch
 git push --follow-tags
 ```
 
-La première commande augmente le numéro de version et crée le tag `vx.y.z`. GitHub Actions lance alors les tests, construit l'installateur et le publie. Les apps installées proposent la mise à jour au démarrage ou dans les 6 heures.
+La première commande augmente le numéro de version et crée le tag `vx.y.z`. GitHub Actions lance alors les tests, construit l'installateur et le publie. Les apps installées téléchargent la mise à jour au démarrage ou dans les 6 heures, puis proposent de l'installer d'un clic.
 
 Pour construire l'installateur sur votre PC : `npm install` puis `npm run dist`, dans un dossier au chemin court (l'outil échoue au-delà de 260 caractères).
 

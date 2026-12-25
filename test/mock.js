@@ -64,10 +64,17 @@ function mockTmdb(days) {
     if (q.get('api_key') !== KEY) return reply({ status_message: 'Invalid API key' }, 401);
     if (p === 'configuration') return reply({});
     if (p === 'discover/movie') return reply({ results: q.get('region') === 'FR' ? (q.get('with_release_type') === '4' ? [] : [film(1, 'Grand Large'), film(4, 'Ailleurs')]) : [film(2, 'Signal Perdu'), film(3, 'Vieux Film')] });
-    if (p === 'discover/tv') return reply({ results: q.get('page') === '1' ? [{ id: 50, name: 'Archipel', popularity: 9 }, { id: 51, name: 'En Panne', popularity: 1 }] : [{ id: 50, name: 'Archipel', popularity: 9 }] });
+    if (p === 'discover/tv') {
+      const pages = { 1: [{ id: 50, name: 'Archipel', popularity: 9, genre_ids: [18] }, { id: 51, name: 'En Panne', popularity: 1, genre_ids: [] }], 2: [{ id: 50, name: 'Archipel', popularity: 9, genre_ids: [18] }], 4: [{ id: 52, name: 'Le Grand Plateau', popularity: 5, genre_ids: [10767] }] };
+      const g = Number(q.get('with_genres'));
+      const list = g ? Object.values(pages).flat().filter((x) => x.genre_ids.includes(g)) : pages[q.get('page')] || [];
+      return reply({ results: list, total_pages: g ? 1 : 4 });
+    }
     const m = /^movie\/(\d+)\/release_dates$/.exec(p);
     if (m) return reply({ results: releases[m[1]] });
-    if (p === 'tv/50') return reply({ id: 50, name: 'Archipel', overview: 'Quatre îles.', last_episode_to_air: ep(1), next_episode_to_air: ep(3) });
+    if (p === 'tv/50') return reply({ id: 50, name: 'Archipel', overview: 'Quatre îles.', seasons: [{ season_number: 1, air_date: '2020-01-01' }, { season_number: 2, air_date: days[0] }], last_episode_to_air: ep(1, days[0]), next_episode_to_air: ep(3, days[6]) });
+    if (p === 'tv/52') return reply({ id: 52, seasons: [{ season_number: 7, air_date: '2026-01-01' }] });
+    if (p === 'tv/52/season/7') return reply({ episodes: [{ season_number: 7, episode_number: 120, air_date: days[1] }] });
     if (p === 'tv/50/season/2') return reply({ episodes: [ep(1, days[0]), ep(2, days[0]), ep(3, days[6]), ep(4, '2099-01-01')] });
     if (p === 'tv/50/external_ids') return reply({ tvdb_id: 21 });
     if (/^(trending|movie\/popular)/.test(p)) return reply({ results: [] });

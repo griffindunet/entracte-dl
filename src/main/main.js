@@ -9,6 +9,7 @@ const { Scheduler } = require('./scheduler');
 const { Updater } = require('./updater');
 const { AppError } = require('./http');
 const { migrate } = require('./migrate');
+const changelog = require('../changelog.json');
 
 if (process.env.ENTRACTE_DATA) app.setPath('userData', process.env.ENTRACTE_DATA);
 app.setAppUserModelId('app.entracte.desktop');
@@ -99,8 +100,9 @@ function applyGeneral() {
 async function autoCheck() {
   const u = store.get().update;
   if (!app.isPackaged || !u.auto || u.type === 'none') return;
-  const s = await updater.check(u).catch(() => null);
-  if (s?.status === 'available') notify('Mise à jour disponible', `La version ${s.version} peut être installée depuis Administration.`);
+  const before = updater.state.status;
+  const s = await updater.refresh(u).catch(() => null);
+  if (s?.status === 'ready' && before !== 'ready') notify('Mise à jour prête', `Entracte ${s.version} s'installe d'un clic depuis le menu de l'app.`);
 }
 
 let lastImport = null;
@@ -124,7 +126,7 @@ function registerIpc() {
     return {
       version: app.getVersion(), packaged: app.isPackaged,
       radarr: service.configured('movie'), sonarr: service.configured('series'), tmdb: !!c.tmdb.apiKey,
-      pin: !!c.pin, unlocked: !c.pin || unlocked, tutorialDone: c.general.tutorialDone, update: updater.state
+      pin: !!c.pin, unlocked: !c.pin || unlocked, tutorialDone: c.general.tutorialDone, news: c.general.tutorialDone && c.general.lastVersion !== app.getVersion(), update: updater.state
     };
   };
   const handle = (name, fn, admin = false) => ipcMain.handle(name, async (event, arg) => {
@@ -140,9 +142,11 @@ function registerIpc() {
 
   handle('state', state);
   // Hors administration : le tutoriel doit pouvoir se fermer même si un code est défini.
-  handle('tutorial:done', () => { store.update('general', { tutorialDone: true }); });
+  handle('tutorial:done', () => { store.update('general', { tutorialDone: true, lastVersion: app.getVersion() }); });
+  handle('news', () => changelog);
+  handle('news:seen', () => { store.update('general', { lastVersion: app.getVersion() }); });
   handle('discover', () => service.discover());
-  handle('calendar', (from) => service.calendar(from));
+  handle('calendar', (r) => service.calendar(r));
   handle('search', (t) => service.search(t));
   handle('library', () => service.library());
   handle('details', (r) => service.details(r));
@@ -183,7 +187,8 @@ function registerIpc() {
   handle('admin:command', ({ kind, name }) => service.command(kind, name), true);
   handle('admin:pin', (pin) => { store.setPin(pin); unlocked = true; return state(); }, true);
   handle('admin:folder', () => shell.openPath(app.getPath('userData')), true);
-  handle('update:check', () => updater.check(store.get().update), true);
-  handle('update:download', () => updater.download(), true);
-  handle('update:install', () => updater.install(), true);
+  // Accessibles sans code : seul le choix de la source est réservé à l'administration.
+  handle('update:check', () => updater.refresh(store.get().update));
+  handle('update:download', () => updater.download());
+  handle('update:install', () => updater.install());
 }

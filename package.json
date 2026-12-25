@@ -1,7 +1,7 @@
 {
   "name": "entracte-dl",
   "productName": "Entracte",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "Pilotez Sonarr et Radarr depuis Windows",
   "author": "Entracte",
   "private": true,

@@ -69,12 +69,24 @@ const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'dlapp-ui-'
     await nav('Calendrier'); await w.getByText('Ajouter la clé').click();
     const t = w.locator('form.section', { hasText: 'TMDB (facultatif)' });
     await t.locator('input').fill(KEY); await t.getByText('Tester et enregistrer').click(); await t.getByText('Retirer la clé').waitFor();
-    await nav('Calendrier'); await w.getByText('Grand Large').first().waitFor(); await shot('10-calendrier');
-    await w.locator('.tabs').getByText('Nouvelles saisons').click(); assert.equal(await w.locator('#view .card').count(), 1);
-    await w.locator('.card', { hasText: 'Archipel' }).click(); await dlg.getByText('Saison 2').waitFor();
+    const view = (n) => w.locator('.tabs').getByText(n, { exact: true }).click();
+    await nav('Calendrier'); await w.locator('.week').getByText('Grand Large').first().waitFor(); await shot('10-semaine');
+    await w.getByText('Afficher plus de sorties').click(); await w.locator('.week').getByText('Le Grand Plateau').first().waitFor();
+    await w.getByText('Tout est affiché.').waitFor();
+    await w.locator('#view select').selectOption('talk'); await w.getByText('1 sortie affichée').waitFor();
+    await w.locator('#view select').selectOption('all');
+    await view('Mois'); await w.locator('.month .entry', { hasText: 'Grand Large' }).waitFor(); await shot('11-mois');
+    await w.locator('.month .entry', { hasText: 'Archipel' }).first().click(); await dlg.getByText('Saison 2').waitFor();
     assert.deepEqual(await dlg.locator('.seasons input:checked').evaluateAll((l) => l.map((x) => x.value)), ['2']);
     await dlg.locator('.close').click();
-    await w.getByText('Semaine suivante').click(); await w.getByText('Aucune sortie.').nth(6).waitFor();
+    await w.locator('.month .daybtn.today').click(); await w.locator('.tabs button[aria-pressed=true]', { hasText: 'Jour' }).waitFor(); await w.getByText(/sorties? affichée/).waitFor(); await shot('12-jour');
+    await view('Liste'); await w.locator('h2.today').waitFor(); await shot('13-liste');
+    await w.getByText('Suivant', { exact: true }).click(); await w.getByText('Aucune sortie').nth(6).waitFor();
+
+    // Carte de mise à jour et nouveautés, avec un état simulé.
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('update', { status: 'ready', version: '9.0.0', current: '1.0.0', percent: 100 }));
+    await w.locator('#nav').getByText('Installer et redémarrer').waitFor();
+    await w.locator('#nav .version').click(); await dlg.getByText('Version 1.0.2').waitFor(); await shot('14-nouveautes'); await dlg.locator('.close').click();
 
     await nav('Administration'); await w.locator('.tabs').getByText('État du serveur').click();
     await w.getByText('Un indexeur est indisponible.').waitFor(); await shot('8-etat');

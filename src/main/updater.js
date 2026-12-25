@@ -26,6 +26,11 @@ class Updater {
     try { await this.au.checkForUpdates(); } catch (e) { this.set({ status: 'error', error: explain(e) }); }
     return this.state;
   }
+  /** Vérifie puis, si `conf.auto`, télécharge sans attendre de clic. */
+  async refresh(conf) {
+    const s = await this.check(conf);
+    return s.status === 'available' && conf.auto ? this.download() : s;
+  }
   async download() {
     if (this.state.status !== 'available') throw new AppError('Aucune mise à jour à télécharger.');
     this.set({ status: 'downloading', percent: 0 });
@@ -41,7 +46,9 @@ class Updater {
 
 function plain(notes) {
   const text = Array.isArray(notes) ? notes.map((n) => n.note).join('\n') : notes || '';
-  return text.replace(/<[^>]+>/g, '').trim().slice(0, 2000);
+  return text.replace(/<li>/g, '• ').replace(/<[^>]+>/g, '')
+    .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_m, c) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': '\'', nbsp: ' ' })[c])
+    .replace(/\n\s*\n+/g, '\n').trim().slice(0, 2000);
 }
 function explain(e) {
   const m = String(e?.message || e);
