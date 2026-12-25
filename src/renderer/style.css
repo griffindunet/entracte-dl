@@ -111,3 +111,5 @@ dialog.tutorial .body > h1 { margin-top: -12px; }
 .guide > div { display: grid; grid-template-columns: 170px 1fr; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
 .guide dt { font-weight: 600; }
 .guide dd { margin: 0; color: var(--muted); }
+.premiere { color: var(--good); }
+h2.today { color: var(--movie); }

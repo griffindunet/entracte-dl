@@ -2,7 +2,7 @@
 const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), os = require('os'), path = require('path');
-const { mock, KEY } = require('./mock');
+const { mock, mockTmdb, KEY } = require('./mock');
 const { Service, testServer } = require('../src/main/service');
 const { Store } = require('../src/main/store');
 const { Scheduler } = require('../src/main/scheduler');
@@ -81,6 +81,23 @@ test('source de mise à jour : dépôt officiel par défaut, choix « aucune » 
   assert.equal(s.get().update.repo, 'griffindunet/entracte-dl'); assert.equal(s.get().update.type, 'github');
   s.update('update', { type: 'none' });
   assert.equal(new Store(dir, vault).get().update.type, 'none');
+});
+test('calendrier : vraies dates par pays et par type, épisodes regroupés, cache', async () => {
+  const days = ['21', '22', '23', '24', '25', '26', '27'].map((d) => `2026-12-${d}`);
+  const tmdb = await mockTmdb(days);
+  try {
+    await assert.rejects(service.calendar(days[0]), { code: 'NO_TMDB' });
+    conf.tmdb.apiKey = KEY;
+    const s = new Service(() => conf, { tmdbBase: tmdb.url });
+    const list = await s.calendar(days[0]);
+    assert.deepEqual(list.map((i) => [i.date, i.title, i.label, i.premiere || '']), [
+      [days[0], 'Archipel', 'S02E01 à E02', 'Nouvelle saison'], [days[2], 'Grand Large', 'Cinéma', ''],
+      [days[4], 'Signal Perdu', 'Numérique (États-Unis)', ''], [days[6], 'Archipel', 'S02E03', '']]);
+    const hits = tmdb.hits;
+    await s.calendar(days[0]);
+    assert.ok(tmdb.hits - hits <= 1); // seule la fiche en erreur est redemandée
+    await assert.rejects(s.calendar('hier'), /invalide/);
+  } finally { tmdb.close(); }
 });
 test('programmation : attente, reprise réseau, rattrapage après fermeture', async () => {
   const dir = tmp(); let now = 1e12;

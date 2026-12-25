@@ -48,13 +48,18 @@ function normalize(kind, x) {
 
 class Service {
   /** @param getConfig renvoie la configuration avec les secrets en clair (processus principal uniquement) */
-  constructor(getConfig) { this.getConfig = getConfig; }
+  constructor(getConfig, { tmdbBase } = {}) { this.getConfig = getConfig; this.tmdbBase = tmdbBase; }
 
   client(kind) {
     if (!KINDS.includes(kind)) throw new AppError('Type de média inconnu.');
     return new ArrClient(NAMES[kind], this.getConfig()[kind === 'movie' ? 'radarr' : 'sonarr']);
   }
-  tmdb() { const k = this.getConfig().tmdb.apiKey; return k ? new Tmdb(k) : null; }
+  tmdb() {
+    const key = this.getConfig().tmdb.apiKey;
+    // Même client tant que la clé ne change pas, pour garder son cache.
+    if (this.tmdbClient?.key !== key) this.tmdbClient = key ? new Tmdb(key, this.tmdbBase) : null;
+    return this.tmdbClient;
+  }
   configured(kind) { const c = this.getConfig()[kind === 'movie' ? 'radarr' : 'sonarr']; return !!(c.url && c.apiKey); }
 
   /** Interroge les services configurés ; la panne de l'un n'empêche pas l'autre de répondre. */
@@ -91,6 +96,15 @@ class Service {
         { title: 'Séries ajoutées récemment', items: recent.filter((i) => i.kind === 'series').slice(0, 18) }
       ].filter((s) => s.items.length)
     };
+  }
+
+  /** Les 7 jours à partir de `from` (AAAA-MM-JJ). */
+  async calendar(from) {
+    const start = /^\d{4}-\d{2}-\d{2}$/.test(from) ? new Date(`${from}T00:00:00Z`) : null;
+    if (!start || Number.isNaN(start.getTime())) throw new AppError('Date invalide.');
+    const tmdb = this.tmdb();
+    if (!tmdb) throw new AppError('Le calendrier a besoin d\'une clé TMDB.', 'NO_TMDB');
+    return tmdb.calendar(from, new Date(start.getTime() + 6 * 86400000).toISOString().slice(0, 10));
   }
 
   async library() {
@@ -275,9 +289,9 @@ async function testServer(kind, conf) {
   if (!s?.version) throw new AppError(`Réponse inattendue : est-ce bien ${NAMES[kind]} ?`);
   return { message: `Connexion réussie, ${NAMES[kind]} ${s.version}.` };
 }
-async function testTmdb(key) {
+async function testTmdb(key, base) {
   if (!key) throw new AppError('Entrez une clé TMDB.');
-  await new Tmdb(key).get('configuration');
+  await new Tmdb(key, base).get('configuration');
   return { message: 'Clé TMDB valide.' };
 }
 

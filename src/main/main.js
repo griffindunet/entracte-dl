@@ -45,7 +45,7 @@ function start() {
     encrypt: (s) => safeStorage.encryptString(s).toString('base64'),
     decrypt: (s) => safeStorage.decryptString(Buffer.from(s, 'base64'))
   });
-  service = new Service(() => store.get());
+  service = new Service(() => store.get(), { tmdbBase: app.isPackaged ? undefined : process.env.ENTRACTE_TMDB_URL });
   scheduler = new Scheduler(app.getPath('userData'), (r) => service.download(r), {
     onChange: () => send('jobs', scheduler.list()),
     onDone: (j) => notify(j.status === 'done' ? 'Téléchargement programmé lancé' : 'Échec d\'un téléchargement programmé', `${j.title} : ${j.message}`)
@@ -142,6 +142,7 @@ function registerIpc() {
   // Hors administration : le tutoriel doit pouvoir se fermer même si un code est défini.
   handle('tutorial:done', () => { store.update('general', { tutorialDone: true }); });
   handle('discover', () => service.discover());
+  handle('calendar', (from) => service.calendar(from));
   handle('search', (t) => service.search(t));
   handle('library', () => service.library());
   handle('details', (r) => service.details(r));
@@ -175,7 +176,7 @@ function registerIpc() {
   }, true);
   handle('admin:test', ({ section, patch }) => {
     const conf = store.merge(section, patch);
-    return section === 'tmdb' ? testTmdb(conf.apiKey) : testServer(section === 'radarr' ? 'movie' : 'series', conf);
+    return section === 'tmdb' ? testTmdb(conf.apiKey, service.tmdbBase) : testServer(section === 'radarr' ? 'movie' : 'series', conf);
   }, true);
   handle('admin:options', (kind) => service.options(kind), true);
   handle('admin:status', (kind) => service.serverStatus(kind), true);

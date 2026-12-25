@@ -54,7 +54,7 @@ let token = 0;      // invalide les réponses arrivées après un changement de 
 let poll = null;
 let jobs = [];
 const PAGES = {
-  discover: ['Découvrir', viewDiscover], library: ['Bibliothèque', viewLibrary],
+  discover: ['Découvrir', viewDiscover], calendar: ['Calendrier', viewCalendar], library: ['Bibliothèque', viewLibrary],
   queue: ['Téléchargements', viewQueue], schedule: ['Programmation', viewSchedule], admin: ['Administration', viewAdmin]
 };
 function drawNav() {
@@ -98,7 +98,8 @@ function stateText(i) {
 const card = (i) => el('button', { class: `card ${i.kind}`, onclick: () => openDetails(i) },
   poster(i, true),
   el('span', { class: 'name', title: i.title }, i.title),
-  el('span', { class: 'small muted' }, el('span', { class: 'kind' }, kindName(i.kind)), [i.year, stateText(i)].filter(Boolean).map((x) => ` · ${x}`)));
+  el('span', { class: 'small muted' }, el('span', { class: 'kind' }, kindName(i.kind)), (i.label ? [i.label] : [i.year, stateText(i)]).filter(Boolean).map((x) => ` · ${x}`)),
+  i.premiere ? el('span', { class: 'small premiere' }, i.premiere) : null);
 
 /* ---------- Pages ---------- */
 async function viewDiscover(show) {
@@ -108,6 +109,37 @@ async function viewDiscover(show) {
     sections.length
       ? sections.map((s) => el('section', { class: 'stack tight' }, el('h2', {}, s.title), el('div', { class: 'strip' }, s.items.map(card))))
       : errors.length ? null : empty('Bibliothèque vide', 'Utilisez la recherche en haut de la fenêtre pour ajouter un premier titre.'));
+}
+
+const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const monday = () => { const d = new Date(); return addDays(d, -((d.getDay() + 6) % 7)); };
+let calendarType = 'all';
+async function viewCalendar(show, alive, start = monday()) {
+  const move = (n) => el('button', { onclick: () => go('calendar', addDays(start, n)) }, n < 0 ? 'Semaine précédente' : 'Semaine suivante');
+  const short = (d) => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+  const head = [el('div', { class: 'row between' },
+    el('div', {}, el('h1', {}, 'Calendrier des sorties'), el('p', { class: 'muted' }, `Du ${short(start)} au ${short(addDays(start, 6))} ${addDays(start, 6).getFullYear()}`)),
+    el('div', { class: 'row' }, move(-7), el('button', { onclick: () => go('calendar') }, 'Cette semaine'), move(7)))];
+  show(head, el('p', { class: 'muted' }, 'Récupération des sorties…'));
+  let items;
+  try { items = await call('calendar', dayKey(start)); }
+  catch (e) {
+    if (e.code !== 'NO_TMDB') throw e;
+    return show(head, empty('Ajoutez une clé TMDB', 'Les dates de sortie viennent de TMDB. La clé est gratuite et se règle une seule fois.', el('button', { class: 'primary', onclick: () => go('admin', 'servers') }, 'Ajouter la clé')));
+  }
+  const today = dayKey(new Date()), body = el('div', { class: 'stack' });
+  const draw = () => {
+    const list = items.filter((i) => calendarType === 'all' || (calendarType === 'premiere' ? i.premiere : i.type === calendarType));
+    body.replaceChildren(...[0, 1, 2, 3, 4, 5, 6].map((n) => {
+      const d = addDays(start, n), key = dayKey(d), day = list.filter((i) => i.date === key);
+      return el('section', { class: 'stack tight' }, el('h2', { class: key === today ? 'today' : '' }, d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }), key === today ? ' (aujourd\'hui)' : ''),
+        day.length ? el('div', { class: 'grid' }, day.map(card)) : el('p', { class: 'muted' }, 'Aucune sortie.'));
+    }));
+  };
+  draw();
+  show(head, tabs([['all', 'Tout'], ['cinema', 'Cinéma'], ['digital', 'Numérique'], ['series', 'Séries'], ['premiere', 'Nouvelles saisons']], calendarType, (t) => { calendarType = t; draw(); }), body,
+    el('p', { class: 'small muted' }, 'Les sorties les plus populaires, d\'après TMDB. Cinéma : dates françaises. Séries : date de première diffusion, souvent dans le pays d\'origine.'));
 }
 
 async function viewSearch(show, alive, term) {
@@ -218,6 +250,11 @@ function confirmBox({ title, text, option, action, run }) {
       el('button', { onclick: () => $('modal').close() }, 'Garder'))));
 }
 
+/** Sortie à venir : le soir même à 20 h. Sinon, la nuit prochaine à 2 h. */
+function suggestedDate(release) {
+  const d = release ? new Date(`${release}T20:00`) : null;
+  return d && d > new Date() ? local(d) : tonight();
+}
 function tonight() {
   const d = new Date(); d.setHours(2, 0, 0, 0); if (d < new Date()) d.setDate(d.getDate() + 1);
   return local(d);
@@ -236,9 +273,9 @@ async function openDetails(ref) {
 
   const profile = el('select', {}, options.profiles.map((p) => el('option', { value: p.id, selected: p.id === options.defaultProfile }, p.name)));
   const folder = el('select', {}, options.folders.map((f) => el('option', { value: f.path, selected: f.path === options.defaultFolder }, `${f.path} (${size(f.free)} libres)`)));
-  const seasons = item.seasons.map((s) => check(`${s.number ? `Saison ${s.number}` : 'Spéciaux'}${isNew ? '' : ` · ${s.have}/${s.total}`}`, isNew ? s.number > 0 : s.monitored && s.number > 0 && s.have < s.total, { value: s.number }));
+  const seasons = item.seasons.map((s) => check(`${s.number ? `Saison ${s.number}` : 'Spéciaux'}${isNew ? '' : ` · ${s.have}/${s.total}`}`, ref.season !== undefined ? s.number === ref.season : isNew ? s.number > 0 : s.monitored && s.number > 0 && s.have < s.total, { value: s.number }));
   const all = el('button', { type: 'button', onclick: () => { const on = seasons.some((c) => !c.input.checked && c.input.value !== '0'); for (const c of seasons) if (c.input.value !== '0') c.input.checked = on; } }, 'Tout cocher ou décocher');
-  const date = el('input', { type: 'datetime-local', value: tonight(), min: local(new Date()), 'aria-label': 'Date et heure du lancement' });
+  const date = el('input', { type: 'datetime-local', value: suggestedDate(ref.date), min: local(new Date()), 'aria-label': 'Date et heure du lancement' });
 
   const request = (search = true) => {
     const picked = seasons.filter((c) => c.input.checked).map((c) => Number(c.input.value));
@@ -372,7 +409,7 @@ function tmdbForm(c, reload = reloadServers) {
     e.preventDefault();
     if (await act(e.submitter, async () => { const r = await call('admin:test', { section: 'tmdb', patch: { apiKey: key.value } }); await call('admin:save', { section: 'tmdb', patch: { apiKey: key.value } }); return r; })) reload();
   } }, el('h2', {}, 'TMDB (facultatif)'),
-  el('p', { class: 'muted' }, 'Radarr et Sonarr fournissent déjà les affiches. Une clé TMDB gratuite ajoute les tendances et les résumés en français.'),
+  el('p', { class: 'muted' }, 'Radarr et Sonarr fournissent déjà les affiches. Une clé TMDB gratuite ajoute le calendrier des sorties, les tendances et les résumés en français.'),
   field('Clé API ou jeton d\'accès', key),
   el('div', { class: 'row' }, el('button', { class: 'primary' }, 'Tester et enregistrer'),
     c.has_apiKey ? el('button', { type: 'button', class: 'danger', onclick: async (e) => { if (await act(e.target, () => call('admin:save', { section: 'tmdb', patch: { apiKey: null } }))) reload(); } }, 'Retirer la clé') : null),
@@ -451,6 +488,7 @@ const TUTORIAL = [
   { title: 'Connecter Sonarr', setup: true, body: (c, again) => [keyHelp('Sonarr'), serverForm('sonarr', 'series', 'Sonarr (séries)', 'https://sonarr.mondomaine.fr ou http://ip:8989', c.sonarr, again)], ready: () => app.sonarr },
   { title: 'Ajouter TMDB', setup: true, body: (c, again) => [el('p', { class: 'muted' }, 'Sur themoviedb.org, créez un compte gratuit, puis demandez une clé dans Paramètres > API.'), tmdbForm(c.tmdb, again)], ready: () => app.tmdb },
   { title: 'Lancer ou programmer', body: () => [lines(
+    ['Calendrier', 'Les sorties cinéma, numériques et séries de la semaine. Avec une clé TMDB.'],
     ['Chercher', 'Tapez un titre dans la barre du haut (Ctrl + K), puis ouvrez une affiche.'],
     ['Télécharger maintenant', 'Radarr ou Sonarr prend la meilleure version selon la qualité choisie.'],
     ['Choisir la version', 'Vous comparez les fichiers trouvés et prenez celui que vous voulez.'],

@@ -2,11 +2,13 @@
 // Pilote la vraie application contre de faux serveurs. Captures dans le dossier passé en argument.
 const fs = require('fs'), os = require('os'), path = require('path'), assert = require('node:assert/strict');
 const { _electron } = require('playwright-core');
-const { mock, KEY } = require('./mock');
+const { mock, mockTmdb, KEY } = require('./mock');
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'dlapp-ui-'));
 (async () => {
   const radarr = await mock('movie'), sonarr = await mock('series');
-  const env = { ...process.env, ENTRACTE_DATA: fs.mkdtempSync(path.join(os.tmpdir(), 'dlapp-data-')) };
+  const d = new Date(), week = Array.from({ length: 7 }, (_, n) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7 + n, 12); return x.toISOString().slice(0, 10); });
+  const tmdb = await mockTmdb(week);
+  const env = { ENTRACTE_TMDB_URL: tmdb.url, ...process.env, ENTRACTE_DATA: fs.mkdtempSync(path.join(os.tmpdir(), 'dlapp-data-')) };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await _electron.launch({ args: [path.join(__dirname, '..')], env });
   let code = 0;
@@ -64,6 +66,16 @@ const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'dlapp-ui-'
     assert.deepEqual(radarr.log.at(-1).body, { guid: 'g1', indexerId: 3 });
     await w.locator('dialog .close').click();
 
+    await nav('Calendrier'); await w.getByText('Ajouter la clé').click();
+    const t = w.locator('form.section', { hasText: 'TMDB (facultatif)' });
+    await t.locator('input').fill(KEY); await t.getByText('Tester et enregistrer').click(); await t.getByText('Retirer la clé').waitFor();
+    await nav('Calendrier'); await w.getByText('Grand Large').first().waitFor(); await shot('10-calendrier');
+    await w.locator('.tabs').getByText('Nouvelles saisons').click(); assert.equal(await w.locator('#view .card').count(), 1);
+    await w.locator('.card', { hasText: 'Archipel' }).click(); await dlg.getByText('Saison 2').waitFor();
+    assert.deepEqual(await dlg.locator('.seasons input:checked').evaluateAll((l) => l.map((x) => x.value)), ['2']);
+    await dlg.locator('.close').click();
+    await w.getByText('Semaine suivante').click(); await w.getByText('Aucune sortie.').nth(6).waitFor();
+
     await nav('Administration'); await w.locator('.tabs').getByText('État du serveur').click();
     await w.getByText('Un indexeur est indisponible.').waitFor(); await shot('8-etat');
     await w.locator('.tabs').getByText('Mises à jour').click(); await w.getByText('Version installée').waitFor();
@@ -80,6 +92,6 @@ const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'dlapp-ui-'
     console.log('UI OK', out);
   } catch (e) { code = 1; console.error(e); await (await app.firstWindow()).screenshot({ path: path.join(out, 'echec.png') }).catch(() => {}); console.log(out); }
   await app.evaluate(({ app: a }) => a.quit()).catch(() => {});
-  radarr.close(); sonarr.close();
+  radarr.close(); sonarr.close(); tmdb.close();
   process.exit(code);
 })();

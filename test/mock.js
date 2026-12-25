@@ -45,4 +45,34 @@ function mock(kind, { basePath = '' } = {}) {
   });
   return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok(Object.assign(s, { url: `http://127.0.0.1:${server.address().port}${basePath}`, close: () => { server.close(); server.closeAllConnections(); } }))));
 }
-module.exports = { mock, KEY };
+/** Faux TMDB : `days` contient les 7 dates de la semaine testée. */
+function mockTmdb(days) {
+  const s = { hits: 0 };
+  const film = (id, title) => ({ id, title, release_date: '1999-01-01', popularity: id });
+  const rel = (c, type, date) => ({ iso_3166_1: c, release_dates: [{ type, release_date: `${date}T00:00:00.000Z` }] });
+  const releases = {
+    1: [rel('FR', 3, days[2]), rel('US', 4, '2001-01-01')],
+    2: [rel('US', 4, days[4])],
+    3: [rel('FR', 4, '2001-01-01'), rel('US', 4, days[4])], // déjà sorti en France : à écarter
+    4: [rel('US', 3, days[1])]                               // cinéma américain seulement : à écarter
+  };
+  const ep = (n, air_date) => ({ season_number: 2, episode_number: n, air_date });
+  const server = http.createServer((req, res) => {
+    s.hits++;
+    const url = new URL(req.url, 'http://x'), p = url.pathname.slice(1), q = url.searchParams;
+    const reply = (d, c = 200) => { res.writeHead(c, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(d)); };
+    if (q.get('api_key') !== KEY) return reply({ status_message: 'Invalid API key' }, 401);
+    if (p === 'configuration') return reply({});
+    if (p === 'discover/movie') return reply({ results: q.get('region') === 'FR' ? (q.get('with_release_type') === '4' ? [] : [film(1, 'Grand Large'), film(4, 'Ailleurs')]) : [film(2, 'Signal Perdu'), film(3, 'Vieux Film')] });
+    if (p === 'discover/tv') return reply({ results: q.get('page') === '1' ? [{ id: 50, name: 'Archipel', popularity: 9 }, { id: 51, name: 'En Panne', popularity: 1 }] : [{ id: 50, name: 'Archipel', popularity: 9 }] });
+    const m = /^movie\/(\d+)\/release_dates$/.exec(p);
+    if (m) return reply({ results: releases[m[1]] });
+    if (p === 'tv/50') return reply({ id: 50, name: 'Archipel', overview: 'Quatre îles.', last_episode_to_air: ep(1), next_episode_to_air: ep(3) });
+    if (p === 'tv/50/season/2') return reply({ episodes: [ep(1, days[0]), ep(2, days[0]), ep(3, days[6]), ep(4, '2099-01-01')] });
+    if (p === 'tv/50/external_ids') return reply({ tvdb_id: 21 });
+    if (/^(trending|movie\/popular)/.test(p)) return reply({ results: [] });
+    reply({ status_message: 'introuvable' }, 404);
+  });
+  return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok(Object.assign(s, { url: `http://127.0.0.1:${server.address().port}/`, close: () => { server.close(); server.closeAllConnections(); } }))));
+}
+module.exports = { mock, mockTmdb, KEY };

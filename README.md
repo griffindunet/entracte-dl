@@ -6,7 +6,7 @@ Application Windows pour chercher, lancer et programmer des téléchargements av
 
 1. Téléchargez et installez `Entracte-Setup-x.y.z.exe` depuis la [dernière version](https://github.com/griffindunet/entracte-dl/releases/latest). L'installateur n'est pas signé : Windows affiche un avertissement SmartScreen (Informations complémentaires > Exécuter quand même).
 2. Dans **Administration > Serveurs**, entrez l'adresse et la clé API de chaque service. La clé se trouve dans Radarr ou Sonarr, sous Settings > General.
-3. Facultatif : ajoutez une clé TMDB pour les tendances et les résumés en français.
+3. Facultatif : ajoutez une clé TMDB pour le calendrier des sorties, les tendances et les résumés en français.
 
 Au premier lancement, les réglages de « Download App » (ancien nom) sont repris automatiquement.
 
